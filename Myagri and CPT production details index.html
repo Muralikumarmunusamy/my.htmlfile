@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Production Count Details</title>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+  <style>
+    body { font-family: Arial; margin: 20px; }
+    h2 { background: #1b5e20; color: white; padding: 10px; }
+    input, button { padding: 8px; margin: 5px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    th, td { border: 1px solid #ccc; padding: 8px; text-align: center; }
+    th { background: #f2f2f2; }
+    .running { color: orange; font-weight: bold; }
+    .done { color: green; font-weight: bold; }
+    .box { text-align: center; margin-top: 100px; }
+  </style>
+</head>
+
+<body>
+
+<!-- LOGIN -->
+<div id="loginBox" class="box">
+  <h2>Team Login</h2>
+
+  <input type="text" id="user" placeholder="myagri / CPT"><br>
+  <input type="password" id="pass" placeholder="Password"><br>
+
+  <button onclick="login()">Login</button>
+  <p id="msg" style="color:red;"></p>
+</div>
+
+<!-- DASHBOARD -->
+<div id="dashboard" style="display:none;">
+
+  <h2>Production Count Details</h2>
+
+  <h3>Welcome: <span id="team"></span></h3>
+
+  <input type="text" id="empName" placeholder="User Name">
+  <input type="text" id="processName" placeholder="Process Name">
+
+  <button onclick="startTask()">Start</button>
+  <button onclick="exportExcel()">Export Excel</button>
+  <button onclick="clearData()">Clear Data</button>
+  <button onclick="logout()">Logout</button>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Team</th>
+        <th>User</th>
+        <th>Process</th>
+        <th>Start</th>
+        <th>End</th>
+        <th>Count</th>
+        <th>Minutes</th>
+        <th>Status</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody id="table"></tbody>
+  </table>
+
+</div>
+
+<script>
+
+let data = JSON.parse(localStorage.getItem("data")) || [];
+let currentTeam = "";
+
+// ================= LOGIN =================
+function login() {
+  let u = document.getElementById("user").value;
+  let p = document.getElementById("pass").value;
+
+  if ((u === "myagri" || u === "CPT") && p === "Happy@07") {
+    currentTeam = u;
+    document.getElementById("loginBox").style.display = "none";
+    document.getElementById("dashboard").style.display = "block";
+    document.getElementById("team").innerText = u;
+    render();
+  } else {
+    document.getElementById("msg").innerText = "Invalid login";
+  }
+}
+
+// ================= START =================
+function startTask() {
+  let name = document.getElementById("empName").value;
+  let process = document.getElementById("processName").value;
+
+  if (!name || !process) {
+    alert("Enter name and process");
+    return;
+  }
+
+  data.push({
+    team: currentTeam,
+    user: name,
+    process: process,
+    start: new Date(),
+    end: "",
+    count: "",
+    minutes: "",
+    status: "Running"
+  });
+
+  save();
+  render();
+
+  document.getElementById("empName").value = "";
+  document.getElementById("processName").value = "";
+}
+
+// ================= END =================
+function endTask(i) {
+  let count = prompt("Enter count:");
+
+  if (!count) {
+    alert("Count required");
+    return;
+  }
+
+  let end = new Date();
+  let start = new Date(data[i].start);
+
+  let mins = Math.round((end - start) / 60000);
+
+  data[i].end = end;
+  data[i].count = count;
+  data[i].minutes = mins;
+  data[i].status = "Completed";
+
+  save();
+  render();
+}
+
+// ================= SAVE =================
+function save() {
+  localStorage.setItem("data", JSON.stringify(data));
+}
+
+// ================= DISPLAY =================
+function render() {
+  let t = document.getElementById("table");
+  t.innerHTML = "";
+
+  data.forEach((d, i) => {
+
+    t.innerHTML += `
+      <tr>
+        <td>${d.team}</td>
+        <td>${d.user}</td>
+        <td>${d.process}</td>
+        <td>${new Date(d.start).toLocaleString()}</td>
+        <td>${d.end ? new Date(d.end).toLocaleString() : "-"}</td>
+        <td>${d.count || "-"}</td>
+        <td>${d.minutes || "-"}</td>
+        <td class="${d.status === 'Running' ? 'running' : 'done'}">${d.status}</td>
+        <td>
+          ${d.status === "Running"
+            ? `<button onclick="endTask(${i})">End</button>`
+            : "Done"}
+        </td>
+      </tr>
+    `;
+  });
+}
+
+// ================= EXPORT (SHEET1 + SHEET2) =================
+function exportExcel() {
+
+  let myagri = data.filter(d => d.team === "myagri").map(d => ({
+    User: d.user,
+    Process: d.process,
+    Start_Time: new Date(d.start).toLocaleString(),
+    End_Time: d.end ? new Date(d.end).toLocaleString() : "",
+    Count: d.count,
+    Minutes: d.minutes,
+    Status: d.status
+  }));
+
+  let cpt = data.filter(d => d.team === "CPT").map(d => ({
+    User: d.user,
+    Process: d.process,
+    Start_Time: new Date(d.start).toLocaleString(),
+    End_Time: d.end ? new Date(d.end).toLocaleString() : "",
+    Count: d.count,
+    Minutes: d.minutes,
+    Status: d.status
+  }));
+
+  let wb = XLSX.utils.book_new();
+
+  let ws1 = XLSX.utils.json_to_sheet(myagri);
+  let ws2 = XLSX.utils.json_to_sheet(cpt);
+
+  XLSX.utils.book_append_sheet(wb, ws1, "Myagri");
+  XLSX.utils.book_append_sheet(wb, ws2, "CPT");
+
+  XLSX.writeFile(wb, "Production_Count_Details.xlsx");
+}
+
+// ================= CLEAR =================
+function clearData() {
+  if (confirm("Clear all data?")) {
+    data = [];
+    localStorage.removeItem("data");
+    render();
+  }
+}
+
+// ================= LOGOUT =================
+function logout() {
+  location.reload();
+}
+
+</script>
+
+</body>
+</html>
